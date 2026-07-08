@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calculadora RevShare - Arbitragem Esportiva</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --surface: #181b21;
+      --surface-2: #20242c;
+      --text: #f3f4f6;
+      --text-2: #9ca3af;
+      --accent: #22c55e;
+      --accent-2: #3b82f6;
+      --danger: #ef4444;
+      --border: #2a2e37;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    header h1 { margin: 0; font-size: 1.6rem; }
+    header p { color: var(--text-2); margin: 6px 0 0; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--text-2);
+      margin-bottom: 6px;
+    }
+    input[type="number"], select {
+      width: 100%;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 1rem;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent-2);
+    }
+    .results-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .result-row {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1fr auto;
+      gap: 10px;
+      align-items: end;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .result-row:last-child { border-bottom: none; }
+    .result-row label { margin-bottom: 0; }
+    .checkbox {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--text-2);
+      cursor: pointer;
+    }
+    .checkbox input { accent-color: var(--accent-2); }
+    button {
+      width: 100%;
+      padding: 14px;
+      background: var(--accent);
+      color: #06140a;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity .2s;
+    }
+    button:hover { opacity: .9; }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+    }
+    .summary-box {
+      background: var(--surface-2);
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+    .summary-box .label { font-size: .8rem; color: var(--text-2); }
+    .summary-box .value { font-size: 1.4rem; font-weight: 700; margin-top: 4px; }
+    .positive { color: var(--accent); }
+    .negative { color: var(--danger); }
+    .outcomes-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+    }
+    .outcomes-table th, .outcomes-table td {
+      padding: 10px;
+      text-align: right;
+      border-bottom: 1px solid var(--border);
+    }
+    .outcomes-table th { color: var(--text-2); font-weight: 500; text-align: left; }
+    .outcomes-table td { font-variant-numeric: tabular-nums; }
+    .outcomes-table tr:last-child td { border-bottom: none; }
+    .hint { font-size: .8rem; color: var(--text-2); margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Calculadora RevShare</h1>
+      <p>Arbitragem em apostas esportivas com cashback sobre perdedoras</p>
+    </header>
+
+    <div class="card">
+      <div class="results-header">
+        <h2 style="margin:0;font-size:1.1rem">Configuração</h2>
+      </div>
+      <div class="grid">
+        <div>
+          <label for="resultCount">Quantidade de resultados</label>
+          <select id="resultCount"></select>
+        </div>
+        <div>
+          <label for="revshare">RevShare (% cashback em perdedoras)</label>
+          <input type="number" id="revshare" value="0" min="0" max="100" step="0.01">
+        </div>
+        <div>
+          <label for="totalInvest">Investimento total (base de distribuição)</label>
+          <input type="number" id="totalInvest" placeholder="Opcional">
+        </div>
+      </div>
+      <p class="hint">Preencha o investimento total para distribuir automaticamente. Caso contrário, informe valores manualmente.</p>
+    </div>
+
+    <div class="card">
+      <div class="results-header">
+        <h2 style="margin:0;font-size:1.1rem">Resultados / Apostas</h2>
+      </div>
+      <div id="resultsContainer"></div>
+    </div>
+
+    <button id="calcBtn">Calcular operação</button>
+
+    <div class="card" id="summaryCard" style="display:none">
+      <div class="results-header">
+        <h2 style="margin:0;font-size:1.1rem">Resumo</h2>
+      </div>
+      <div class="summary">
+        <div class="summary-box">
+          <div class="label">Investimento total</div>
+          <div class="value" id="sumTotal">-</div>
+        </div>
+        <div class="summary-box">
+          <div class="label">Lucro garantido</div>
+          <div class="value" id="sumGuaranteed">-</div>
+        </div>
+        <div class="summary-box">
+          <div class="label">ROI garantido</div>
+          <div class="value" id="sumRoi">-</div>
+        </div>
+      </div>
+
+      <h3 style="margin:24px 0 8px;font-size:1rem">Lucro por resultado</h3>
+      <table class="outcomes-table">
+        <thead>
+          <tr>
+            <th>Resultado</th>
+            <th>Aposta</th>
+            <th>Odd</th>
+            <th>Retorno bruto</th>
+            <th>Cashback perdedoras</th>
+            <th>Lucro líquido</th>
+          </tr>
+        </thead>
+        <tbody id="outcomesBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const resultCountSel = document.getElementById('resultCount');
+    const resultsContainer = document.getElementById('resultsContainer');
+    const revshareInput = document.getElementById('revshare');
+    const totalInvestInput = document.getElementById('totalInvest');
+    const calcBtn = document.getElementById('calcBtn');
+    const summaryCard = document.getElementById('summaryCard');
+
+    const DEFAULT_NAMES = ['Time 1 vence', 'Empate', 'Time 2 vence'];
+
+    function init() {
+      for (let i = 2; i <= 8; i++) {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = i + ' resultados';
+        resultCountSel.appendChild(opt);
+      }
+      resultCountSel.value = 3;
+      renderRows();
+      resultCountSel.addEventListener('change', renderRows);
+      calcBtn.addEventListener('click', calculate);
+    }
+
+    function renderRows() {
+      const n = parseInt(resultCountSel.value, 10);
+      resultsContainer.innerHTML = '';
+      for (let i = 0; i < n; i++) {
+        const row = document.createElement('div');
+        row.className = 'result-row';
+        row.innerHTML = `
+          <div>
+            <label for="name${i}">Resultado ${i + 1}</label>
+            <input type="text" id="name${i}" value="${DEFAULT_NAMES[i] || `Resultado ${i + 1}`}">
+          </div>
+          <div>
+            <label for="odd${i}">Odd</label>
+            <input type="number" id="odd${i}" step="0.01" min="1">
+          </div>
+          <div>
+            <label for="invest${i}">Investimento</label>
+            <input type="number" id="invest${i}" step="0.01" min="0">
+          </div>
+          <label class="checkbox">
+            <input type="checkbox" id="fixed${i}">
+            Fixar
+          </label>
+        `;
+        resultsContainer.appendChild(row);
+      }
+    }
+
+    function getRows() {
+      const n = parseInt(resultCountSel.value, 10);
+      const rows = [];
+      for (let i = 0; i < n; i++) {
+        rows.push({
+          name: document.getElementById(`name${i}`).value || `Resultado ${i + 1}`,
+          odd: parseFloat(document.getElementById(`odd${i}`).value),
+          invest: parseFloat(document.getElementById(`invest${i}`).value),
+          fixed: document.getElementById(`fixed${i}`).checked,
+        });
+      }
+      return rows;
+    }
+
+    function formatMoney(value) {
+      return 'R$ ' + value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatPct(value) {
+      return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+    }
+
+    function calculate() {
+      let rows = getRows();
+      const revshare = parseFloat(revshareInput.value) || 0;
+      const totalInput = parseFloat(totalInvestInput.value);
+
+      if (rows.some(r => !r.odd || r.odd <= 1)) {
+        alert('Informe odds válidas maiores que 1 para todos os resultados.');
+        return;
+      }
+
+      // Distribuir apostas
+      if (!isNaN(totalInput) && totalInput > 0) {
+        const fixedRows = rows.filter(r => r.fixed);
+        const freeRows = rows.filter(r => !r.fixed);
+        const fixedSum = fixedRows.reduce((s, r) => s + (r.invest || 0), 0);
+        const remaining = totalInput - fixedSum;
+
+        if (remaining < 0) {
+          alert('Investimento total não cobre os valores fixados.');
+          return;
+        }
+
+        // Para lucro igualizado: stake proporcional ao inverso da odd
+        // Queremos lucro líquido igual L em todas as linhas livres.
+        // Lucro líquido na linha i = stake_i * (odd_i - 1) - (sum_outros_stakes - revshare * sum_outros_stakes)
+        // = stake_i * (odd_i - 1) - (T - stake_i) * (1 - revshare)
+        // = stake_i * (odd_i - 1 + 1 - revshare) - T * (1 - revshare)
+        // = stake_i * (odd_i - revshare) - T * (1 - revshare)
+        // Igualar: stake_i * (odd_i - revshare) = constante
+        // stake_i = k / (odd_i - revshare)
+        const weights = freeRows.map(r => 1 / (r.odd - revshare / 100));
+        const weightSum = weights.reduce((a, b) => a + b, 0);
+        freeRows.forEach((r, idx) => {
+          r.invest = remaining * weights[idx] / weightSum;
+        });
+      }
+
+      const total = rows.reduce((s, r) => s + r.invest, 0);
+      if (total <= 0) {
+        alert('Informe ao menos um investimento.');
+        return;
+      }
+
+      // Calcular lucro por resultado
+      const revRate = revshare / 100;
+      const outcomes = rows.map(r => {
+        const grossWin = r.invest * r.odd;
+        const cashback = (total - r.invest) * revRate;
+        const netProfit = grossWin - total + cashback;
+        return { ...r, grossWin, cashback, netProfit };
+      });
+
+      const minProfit = Math.min(...outcomes.map(o => o.netProfit));
+      const maxProfit = Math.max(...outcomes.map(o => o.netProfit));
+      const guaranteed = minProfit;
+      const roi = total > 0 ? (guaranteed / total) * 100 : 0;
+
+      // Atualizar campos de investimento com valores calculados
+      rows.forEach((r, i) => {
+        document.getElementById(`invest${i}`).value = r.invest.toFixed(2);
+      });
+
+      document.getElementById('sumTotal').textContent = formatMoney(total);
+      const elGuaranteed = document.getElementById('sumGuaranteed');
+      elGuaranteed.textContent = formatMoney(guaranteed);
+      elGuaranteed.className = 'value ' + (guaranteed >= 0 ? 'positive' : 'negative');
+      document.getElementById('sumRoi').textContent = formatPct(roi);
+
+      const tbody = document.getElementById('outcomesBody');
+      tbody.innerHTML = '';
+      outcomes.forEach(o => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td style="text-align:left;font-weight:500">${o.name}</td>
+          <td>${formatMoney(o.invest)}</td>
+          <td>${o.odd.toFixed(2)}</td>
+          <td>${formatMoney(o.grossWin)}</td>
+          <td>${formatMoney(o.cashback)}</td>
+          <td class="${o.netProfit >= 0 ? 'positive' : 'negative'}">${formatMoney(o.netProfit)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      summaryCard.style.display = 'block';
+      summaryCard.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    init();
+  </script>
+</body>
+</html>
