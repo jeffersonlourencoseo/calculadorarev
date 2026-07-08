@@ -53,7 +53,7 @@
       color: var(--text-2);
       margin-bottom: 6px;
     }
-    input[type="number"], select {
+    input[type="number"], input[type="text"], select {
       width: 100%;
       padding: 10px 12px;
       background: var(--surface-2);
@@ -74,14 +74,27 @@
     }
     .result-row {
       display: grid;
-      grid-template-columns: 1.2fr 1fr 1fr 1fr auto;
+      grid-template-columns: repeat(2, 1fr);
       gap: 10px;
       align-items: end;
-      padding: 10px 0;
+      padding: 14px 0;
       border-bottom: 1px solid var(--border);
     }
     .result-row:last-child { border-bottom: none; }
-    .result-row label { margin-bottom: 0; }
+    .result-row label { margin-bottom: 4px; }
+    .result-row > div:first-child,
+    .result-row > label.checkbox {
+      grid-column: span 2;
+    }
+    .result-row > div:first-child input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 1rem;
+    }
     .checkbox {
       display: flex;
       align-items: center;
@@ -89,8 +102,9 @@
       font-size: 0.85rem;
       color: var(--text-2);
       cursor: pointer;
+      justify-content: flex-start;
     }
-    .checkbox input { accent-color: var(--accent-2); }
+    .checkbox input { accent-color: var(--accent-2); width: auto; }
     button {
       width: 100%;
       padding: 14px;
@@ -125,11 +139,24 @@
       margin-top: 12px;
     }
     .outcomes-table th, .outcomes-table td {
-      padding: 10px;
+      padding: 8px;
       text-align: right;
       border-bottom: 1px solid var(--border);
+      font-size: 0.85rem;
     }
     .outcomes-table th { color: var(--text-2); font-weight: 500; text-align: left; }
+    .outcomes-table th:first-child, .outcomes-table td:first-child {
+      text-align: left;
+    }
+    @media (max-width: 600px) {
+      .outcomes-table th, .outcomes-table td {
+        padding: 6px 4px;
+        font-size: 0.75rem;
+      }
+      .container { padding: 16px; }
+      .card { padding: 16px; }
+      header h1 { font-size: 1.3rem; }
+    }
     .outcomes-table td { font-variant-numeric: tabular-nums; }
     .outcomes-table tr:last-child td { border-bottom: none; }
     .hint { font-size: .8rem; color: var(--text-2); margin-top: 6px; }
