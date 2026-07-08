@@ -74,7 +74,7 @@
     }
     .result-row {
       display: grid;
-      grid-template-columns: 1.2fr 1fr 1fr auto;
+      grid-template-columns: 1.2fr 1fr 1fr 1fr auto;
       gap: 10px;
       align-items: end;
       padding: 10px 0;
@@ -152,7 +152,7 @@
           <select id="resultCount"></select>
         </div>
         <div>
-          <label for="revshare">RevShare (% cashback em perdedoras)</label>
+          <label for="revshare">RevShare padrão (% cashback em perdedoras)</label>
           <input type="number" id="revshare" value="0" min="0" max="100" step="0.01">
         </div>
         <div>
@@ -160,7 +160,7 @@
           <input type="number" id="totalInvest" placeholder="Opcional">
         </div>
       </div>
-      <p class="hint">Preencha o investimento total para distribuir automaticamente. Caso contrário, informe valores manualmente.</p>
+      <p class="hint">O RevShare padrão é usado quando o resultado não tiver cashback próprio. Você pode sobrescrever por resultado abaixo. Preencha o investimento total para distribuir automaticamente.</p>
     </div>
 
     <div class="card">
@@ -199,7 +199,8 @@
             <th>Aposta</th>
             <th>Odd</th>
             <th>Retorno bruto</th>
-            <th>Cashback perdedoras</th>
+            <th>Cashback %</th>
+            <th>Cashback recebido</th>
             <th>Lucro líquido</th>
           </tr>
         </thead>
@@ -250,6 +251,10 @@
             <label for="invest${i}">Investimento</label>
             <input type="number" id="invest${i}" step="0.01" min="0">
           </div>
+          <div>
+            <label for="rev${i}">Cashback % (opcional)</label>
+            <input type="number" id="rev${i}" step="0.01" min="0" max="100" placeholder="Padrão">
+          </div>
           <label class="checkbox">
             <input type="checkbox" id="fixed${i}">
             Fixar
@@ -263,10 +268,12 @@
       const n = parseInt(resultCountSel.value, 10);
       const rows = [];
       for (let i = 0; i < n; i++) {
+        const revVal = document.getElementById(`rev${i}`).value;
         rows.push({
           name: document.getElementById(`name${i}`).value || `Resultado ${i + 1}`,
           odd: parseFloat(document.getElementById(`odd${i}`).value),
           invest: parseFloat(document.getElementById(`invest${i}`).value),
+          revshare: revVal === '' ? null : parseFloat(revVal),
           fixed: document.getElementById(`fixed${i}`).checked,
         });
       }
@@ -303,18 +310,62 @@
           return;
         }
 
-        // Para lucro igualizado: stake proporcional ao inverso da odd
-        // Queremos lucro líquido igual L em todas as linhas livres.
-        // Lucro líquido na linha i = stake_i * (odd_i - 1) - (sum_outros_stakes - revshare * sum_outros_stakes)
-        // = stake_i * (odd_i - 1) - (T - stake_i) * (1 - revshare)
-        // = stake_i * (odd_i - 1 + 1 - revshare) - T * (1 - revshare)
-        // = stake_i * (odd_i - revshare) - T * (1 - revshare)
-        // Igualar: stake_i * (odd_i - revshare) = constante
-        // stake_i = k / (odd_i - revshare)
-        const weights = freeRows.map(r => 1 / (r.odd - revshare / 100));
-        const weightSum = weights.reduce((a, b) => a + b, 0);
-        freeRows.forEach((r, idx) => {
-          r.invest = remaining * weights[idx] / weightSum;
+        // Para lucro igualizado com cashback individual:
+        // Lucro na linha i = stake_i * (odd_i - 1) - sum_{j != i}(stake_j * (1 - rev_j))
+        // = stake_i * (odd_i - 1) - (T - stake_i) + sum_{j != i}(stake_j * rev_j)
+        // = stake_i * odd_i - T + sum_{j != i}(stake_j * rev_j)
+        // Resolver iterativamente, pois rev_j depende de quem perde.
+        // Usamos método iterativo simples: começamos com weights baseados na odd e refinamos.
+        function getRate(r) { return (r.revshare === null ? revshare : r.revshare) / 100; }
+
+        // Inicialização proporcional a 1/odd
+        let stakes = {};
+        const initWeights = freeRows.map(r => 1 / r.odd);
+        const initSum = initWeights.reduce((a, b) => a + b, 0);
+        freeRows.forEach((r, i) => {
+          stakes[r.name] = remaining * initWeights[i] / initSum;
+        });
+
+        // Iterar até convergir
+        for (let it = 0; it < 50; it++) {
+          const T = fixedSum + Object.values(stakes).reduce((a, b) => a + b, 0);
+          const profits = {};
+          freeRows.forEach(r => {
+            const myStake = stakes[r.name];
+            let otherCashback = 0;
+            freeRows.forEach(other => {
+              if (other.name !== r.name) {
+                otherCashback += stakes[other.name] * getRate(other);
+              }
+            });
+            fixedRows.forEach(other => {
+              otherCashback += other.invest * getRate(other);
+            });
+            profits[r.name] = myStake * r.odd - T + otherCashback;
+          });
+          const avgProfit = Object.values(profits).reduce((a, b) => a + b, 0) / freeRows.length;
+          // Ajuste proporcional: stake_i * odd_i + otherCashback_i ≈ constante
+          freeRows.forEach(r => {
+            const otherCashback = freeRows
+              .filter(o => o.name !== r.name)
+              .reduce((s, o) => s + stakes[o.name] * getRate(o), 0)
+              + fixedRows.reduce((s, o) => s + o.invest * getRate(o), 0);
+            const target = avgProfit + T - otherCashback;
+            stakes[r.name] = Math.max(0, target / r.odd);
+          });
+          // Reescalar para manter o remaining
+          const currentSum = Object.values(stakes).reduce((a, b) => a + b, 0);
+          if (currentSum > 0) {
+            freeRows.forEach(r => {
+              stakes[r.name] = stakes[r.name] * remaining / currentSum;
+            });
+          }
+          const diff = Math.max(...Object.values(profits).map(p => Math.abs(p - avgProfit)));
+          if (diff < 0.0001) break;
+        }
+
+        freeRows.forEach(r => {
+          r.invest = stakes[r.name];
         });
       }
 
@@ -325,12 +376,14 @@
       }
 
       // Calcular lucro por resultado
-      const revRate = revshare / 100;
+      function getRate(r) { return (r.revshare === null ? revshare : r.revshare) / 100; }
       const outcomes = rows.map(r => {
         const grossWin = r.invest * r.odd;
-        const cashback = (total - r.invest) * revRate;
+        const cashback = rows
+          .filter(o => o.name !== r.name)
+          .reduce((s, o) => s + o.invest * getRate(o), 0);
         const netProfit = grossWin - total + cashback;
-        return { ...r, grossWin, cashback, netProfit };
+        return { ...r, grossWin, cashback, netProfit, revRate: getRate(r) };
       });
 
       const minProfit = Math.min(...outcomes.map(o => o.netProfit));
@@ -358,6 +411,7 @@
           <td>${formatMoney(o.invest)}</td>
           <td>${o.odd.toFixed(2)}</td>
           <td>${formatMoney(o.grossWin)}</td>
+          <td>${formatPct(o.revRate * 100)}</td>
           <td>${formatMoney(o.cashback)}</td>
           <td class="${o.netProfit >= 0 ? 'positive' : 'negative'}">${formatMoney(o.netProfit)}</td>
         `;
